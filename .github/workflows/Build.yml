@@ -3,52 +3,80 @@ name: T Mirror Android Build
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - master
 
 permissions:
   contents: read
 
 jobs:
   build:
+    name: Build T Mirror APK
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
+      # 1. Download source and submodules
       - name: Checkout Source
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          fetch-depth: 0
 
+      # 2. Install Java
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 3. Setup Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # 4. Setup Android SDK
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v4.0.2
         with:
-          packages: ''
+          packages: 'platform-tools'
 
+      # 5. Install required Android components
       - name: Install Android Components
         run: |
-          sdkmanager "platforms;android-36"
-          sdkmanager "build-tools;36.0.0"
-          sdkmanager "ndk;27.2.12479018"
-          sdkmanager "cmake;3.22.1"
+          sdkmanager --install \
+            "platforms;android-36" \
+            "build-tools;36.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1"
 
+      # 6. Verify project
+      - name: Verify Project
+        run: |
+          test -f T-Mirror/gradlew
+          test -d T-Mirror/TMessagesProj_App
+
+      # 7. Build APK
       - name: Build T Mirror
         run: |
-          chmod +x T-Mirror/gradlew
           cd T-Mirror
-          ./gradlew --no-daemon --stacktrace \
-          TMessagesProj_App:assembleAfatDebug
+          chmod +x gradlew
 
-      - name: Upload APK
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            TMessagesProj_App:assembleAfatDebug
+
+      # 8. Verify APK
+      - name: Verify APK
+        run: |
+          find T-Mirror/TMessagesProj_App/build/outputs/apk \
+            -type f -name "*.apk"
+
+      # 9. Upload APK
+      - name: Upload T Mirror APK
         uses: actions/upload-artifact@v4
         with:
           name: T-Mirror-APK
           path: T-Mirror/TMessagesProj_App/build/outputs/apk/**/*.apk
           if-no-files-found: error
+          retention-days: 7
